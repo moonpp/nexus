@@ -1,0 +1,35 @@
+{
+  "name": "nexus-cockpit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "NEXUS — an intelligence and visualization cockpit for Claude Code, built as a mod.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "doctor": "node scripts/doctor.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.tests.json --noEmit && tsc -p tsconfig.tools.json --noEmit && tsc -p tsconfig.ui.json --noEmit",
+    "test": "node --test --experimental-strip-types \"plugins/nexus/tests/**/*.node.spec.ts\"",
+    "test:watch": "node --test --watch --experimental-strip-types \"plugins/nexus/tests/**/*.node.spec.ts\"",
+    "validate": "node scripts/validate.mjs",
+    "modtest": "node scripts/modtest.mjs",
+    "verify": "npm run typecheck && npm run typecheck:api && npm run test && npm run test:cockpit && npm run cockpit:check && npm run validate && npm run modtest",
+    "typecheck:api": "node scripts/typecheck-api.mjs",
+    "journal:read": "node --experimental-strip-types tools/journal-read.mjs",
+    "cockpit": "node --experimental-strip-types tools/cockpit/cli.ts",
+    "test:cockpit": "node --test --experimental-strip-types \"tools/cockpit/tests/**/*.node.spec.ts\"",
+    "cockpit:build": "node tools/cockpit/build.mjs",
+    "cockpit:check": "node tools/cockpit/build.mjs --check"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^18.3.31",
+    "@types/react-dom": "^18.3.7",
+    "esbuild": "^0.28.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.6.0"
+  },
+  "license": "MIT"
+}

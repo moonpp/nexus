@@ -1,0 +1,4 @@
+{
+  "description": "NEXUS hooks module",
+  "modules": ["./register.ts"]
+}

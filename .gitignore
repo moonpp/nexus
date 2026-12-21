@@ -1,0 +1,16 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.nexus/
+.claude/
+.env
+.env.*
+nexus-session.json
+nexus-recordings/
+nexus-checkpoints/
+plugins/nexus/.claude-plugin/types/
+plugins/nexus/types/official/
+tools/cockpit/public/app.bundle.js
+tools/cockpit/public/worker.js
+tools/cockpit/public/build.json
+/RELEASE-CHECKS.md

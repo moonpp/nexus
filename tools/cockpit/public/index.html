@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="dark" />
+    <title>NEXUS — Neural Workspace</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <!--
+      Everything below is rendered by app.bundle.js, which is built from
+      tools/cockpit/ui and committed, so this page needs no network at all.
+      The noscript text is the honest fallback rather than a blank screen.
+    -->
+    <div id="root"></div>
+    <noscript>
+      <div style="padding: 2rem; font: 14px system-ui; color: #c9d6ea">
+        <h1>NEXUS Neural Workspace</h1>
+        <p>
+          This viewer renders a session knowledge graph on a canvas and needs JavaScript. Nothing is
+          loaded from the network: the page, its styles and its scripts are all served from this
+          machine.
+        </p>
+      </div>
+    </noscript>
+    <script type="module" src="app.bundle.js"></script>
+  </body>
+</html>

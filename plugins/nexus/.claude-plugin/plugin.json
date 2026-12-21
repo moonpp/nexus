@@ -1,0 +1,15 @@
+{
+  "name": "nexus",
+  "version": "0.1.0",
+  "description": "Intelligent development cockpit: prompt shaping, model routing, a session knowledge graph, safety guardrails and token accounting.",
+  "author": {
+    "name": "NEXUS"
+  },
+  "keywords": [
+    "observability",
+    "routing",
+    "safety",
+    "graph"
+  ],
+  "license": "MIT"
+}

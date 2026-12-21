@@ -1,0 +1,26 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "claude-code",
+      "claude-code-tools",
+      "claude-code-mcp",
+      "node"
+    ],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "typeRoots": [
+      "./plugins/nexus/.claude-plugin/types",
+      "./node_modules/@types"
+    ]
+  },
+  "include": [
+    "plugins/nexus/src/**/*.ts",
+    "tools/**/*.ts"
+  ],
+  "exclude": [
+    "tools/cockpit/ui/**/*.tsx"
+  ]
+}

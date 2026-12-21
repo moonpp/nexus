@@ -1,0 +1,20 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [
+      "claude-code",
+      "claude-code-tools",
+      "claude-code-mcp",
+      "node"
+    ],
+    "typeRoots": [
+      "./plugins/nexus/.claude-plugin/types",
+      "./node_modules/@types"
+    ]
+  },
+  "include": [
+    "plugins/nexus/src/**/*.ts",
+    "plugins/nexus/hooks/**/*.ts",
+    "plugins/nexus/tests/**/*.ts"
+  ]
+}

@@ -1,0 +1,2237 @@
+/*
+ * NEXUS — "Bloom". See docs/DESIGN-BLOOM.md.
+ *
+ * Observatory got the structure right and the art direction wrong: it read as
+ * flat black because its atmosphere sat at 5-7% alpha, its type range was 3:1
+ * with the top end a stat tile, and its four surfaces were pinned to four
+ * corners — a grid with rounded corners.
+ *
+ * Bloom keeps every honesty rule and changes the composition:
+ *
+ *   - the base is warm (aubergine/indigo), not navy-black
+ *   - chroma is spent in the hero, not spread evenly over every surface
+ *   - the type range is ~7:1, and the big end is the session's identity
+ *   - surfaces overlap the field instead of sitting beside it
+ *
+ * The governing rule is unchanged and still decides every conflict:
+ *
+ *     Vibrancy is spent on meaning. The data stays disciplined.
+ *     Where the bloom and provenance disagree, the bloom gives way.
+ */
+
+:root {
+  /* --- the sky: warm-shifted, layered ----------------------------------- */
+  --void: #0a0616;
+  --base: #120a24;
+  --surface: #170e2b;
+  --surface-2: #1e1335;
+  --surface-3: #271a42;
+
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --edge-light: rgba(255, 255, 255, 0.09);
+
+  /* --- ink: four steps, each >= 4.5:1 on every ground above -------------- */
+  --ink: #f6f1ff;
+  --ink-2: #cdc3e6;
+  --ink-3: #a79cc8;
+  --ink-4: #8e83b4;
+
+  /* --- the three reserved accents, one meaning each ---------------------- */
+  --focus: #b98cff; /* you: selection, focus, the mark. Never a datum. */
+  --focus-soft: #cbaaff;
+  --focus-wash: rgba(185, 140, 255, 0.14);
+  --focus-line: rgba(185, 140, 255, 0.42);
+
+  --observed: #4ff0e4;
+  --inferred: #ff9a6b;
+
+  --ok: #4fe08f;
+  --warn: #ffb454;
+  --bad: #ff6b6b;
+
+  /* --- type ------------------------------------------------------------- */
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --t-micro: 10px;
+  --t-xs: 11.5px;
+  --t-sm: 12.5px;
+  --t-base: 13.5px;
+  --t-md: 15px;
+  --t-lg: 20px;
+  --t-fig: 44px; /* the figures: the part of the header that is content */
+  --t-display: 30px; /* the session's name — a label, not the subject */
+
+  /* --- space ------------------------------------------------------------ */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  /* --- radius: a closed set, under test ---------------------------------- */
+  --r0: 3px;
+  --r1: 7px;
+  --r2: 10px;
+  --r3: 16px;
+  --r-full: 999px;
+
+  /* --- elevation --------------------------------------------------------- */
+  --e1: 0 10px 30px -10px rgba(0, 0, 0, 0.7);
+  --e2: 0 30px 70px -20px rgba(0, 0, 0, 0.82);
+  --e3: 0 40px 90px -24px rgba(0, 0, 0, 0.88);
+
+  --rail-w: 58px;
+  /*
+   * Two sizes for comparable buttons, and nothing else.
+   *
+   * A census of one view found five distinct button heights (3 / 17 / 26 / 30
+   * / 126). Most were not comparable things: a scrubber stop, a text link, a
+   * vertical rail spine and a push button were all `button` elements being
+   * measured together. Buttons are normalised to these two; the other three
+   * are deliberately their own kind of target and are sized by their job, not
+   * by this scale.
+   */
+  --h-sm: 26px; /* dense clusters: graph tools, inline actions */
+  --h-md: 30px; /* standard: session cards, primary controls */
+  --h-tap: 34px; /* the one large circular target: replay */
+
+  --speed: 140ms;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--void);
+  color: var(--ink);
+  font: 400 var(--t-base) / 1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r0);
+}
+
+/* =========================================================================
+ * THE STAGE
+ *
+ * Chroma is spent here and almost nowhere else. The washes are an order of
+ * magnitude stronger than Observatory's 5-7% — that restraint was the reason
+ * the old screen read as flat black — and the bloom itself is drawn into the
+ * canvas from the node positions, so the brightest colour on screen is data.
+ * ========================================================================= */
+
+.workspace {
+  position: relative;
+  height: 100%;
+  isolation: isolate;
+}
+
+.stage {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(62% 54% at 22% 26%, rgba(168, 92, 255, 0.26), transparent 70%),
+    radial-gradient(52% 48% at 78% 70%, rgba(255, 122, 92, 0.17), transparent 70%),
+    radial-gradient(44% 40% at 62% 18%, rgba(79, 240, 228, 0.09), transparent 72%),
+    radial-gradient(80% 70% at 50% 52%, #150c28, var(--void) 84%);
+}
+
+.graph-wrap {
+  position: absolute;
+  inset: 0;
+}
+
+.graph-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.graph-canvas:active {
+  cursor: grabbing;
+}
+
+/* =========================================================================
+ * SURFACES
+ * ========================================================================= */
+
+.surface {
+  background: linear-gradient(170deg, rgba(23, 14, 43, 0.94), rgba(13, 8, 26, 0.96));
+  border: 1px solid var(--line);
+  border-radius: var(--r3);
+  box-shadow: var(--e1), inset 0 1px 0 var(--edge-light);
+}
+
+/* =========================================================================
+ * THE RAIL — permanent, vertical, the reference's standing strip
+ * ========================================================================= */
+
+.rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--rail-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s5) 0 var(--s4);
+  background: linear-gradient(180deg, rgba(10, 6, 22, 0.94), rgba(18, 10, 36, 0.88));
+  border-right: 1px solid var(--line);
+  z-index: 6;
+}
+
+.rail .mark {
+  color: var(--focus);
+  flex: 0 0 auto;
+}
+
+.rail-open {
+  writing-mode: vertical-rl;
+  text-orientation: mixed;
+  height: auto;
+  padding: var(--s3) 2px;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  background: transparent;
+  border: 0;
+  border-radius: var(--r1);
+  cursor: pointer;
+}
+
+.rail-open:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.rail-chips {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  align-items: center;
+  overflow: hidden;
+}
+
+.rail-chip {
+  /* A square target on the standard scale, not a magic number. */
+  width: var(--h-md);
+  height: var(--h-md);
+  padding: 0;
+  font: 600 9px / 1 var(--mono);
+  color: var(--ink-4);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+
+.rail-chip:hover {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.rail-chip[aria-current='true'] {
+  color: var(--focus);
+  border-color: var(--focus-line);
+  background: var(--focus-wash);
+}
+
+/* =========================================================================
+ * TOP BAR — text links, no plate, no pill
+ * ========================================================================= */
+
+.hud {
+  position: absolute;
+  left: var(--rail-w);
+  right: 0;
+  top: 0;
+  height: 66px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: 0 var(--s6);
+  pointer-events: none;
+  z-index: 5;
+}
+
+.hud > * {
+  pointer-events: auto;
+}
+
+.wordmark {
+  font-size: var(--t-sm);
+  font-weight: 600;
+  letter-spacing: 0.32em;
+  color: var(--ink);
+}
+
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: var(--s5);
+}
+
+.nav {
+  display: flex;
+  gap: var(--s5);
+}
+
+.nav button {
+  position: relative;
+  height: auto;
+  padding: 2px 0;
+  font: 400 var(--t-sm) / 1 var(--sans);
+  letter-spacing: 0.04em;
+  color: var(--ink-3);
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.nav button:hover {
+  color: var(--ink);
+  background: transparent;
+}
+
+.nav button[aria-pressed='true'] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.nav button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -7px;
+  height: 1px;
+  background: var(--focus);
+}
+
+.flag {
+  position: absolute;
+  top: -2px;
+  right: -9px;
+  width: 4px;
+  height: 4px;
+  border-radius: var(--r-full);
+}
+
+.flag.warn {
+  background: var(--warn);
+}
+
+.flag.bad {
+  background: var(--bad);
+}
+
+/* =========================================================================
+ * THE HERO — identity at display size, figures as composition
+ * ========================================================================= */
+
+.hero {
+  position: absolute;
+  left: calc(var(--rail-w) + var(--s7));
+  top: 118px;
+  max-width: 44%;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.hero > * {
+  pointer-events: auto;
+}
+
+.eyebrow {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  margin-bottom: var(--s3);
+}
+
+.display {
+  font-family: var(--sans);
+  font-size: var(--t-display);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  /* The hero sits on the brightest part of the field; the shadow is a
+   * legibility guard, not a glow. */
+  text-shadow: 0 2px 44px rgba(10, 6, 22, 0.75);
+  overflow-wrap: anywhere;
+}
+
+.display .dim {
+  color: var(--ink-3);
+}
+
+.session-id {
+  margin-top: 5px;
+  font-size: var(--t-xs);
+  letter-spacing: 0.04em;
+  color: var(--ink-4);
+  overflow-wrap: anywhere;
+}
+
+.subline {
+  margin-top: var(--s4);
+  font-size: var(--t-xs);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.subline .withheld {
+  color: var(--observed);
+}
+
+.figures {
+  display: flex;
+  gap: var(--s7);
+  margin-top: var(--s6);
+}
+
+.fig .n {
+  font-family: var(--mono);
+  font-size: var(--t-fig);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.fig .k {
+  margin-top: 6px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.fig.observed .n {
+  color: var(--observed);
+}
+
+.fig.inferred .n {
+  color: var(--inferred);
+}
+
+.hero-feed {
+  list-style: none;
+  margin-top: var(--s6);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: var(--t-xs);
+  color: var(--ink-4);
+  max-width: 30rem;
+}
+
+.hero-feed li {
+  display: flex;
+  gap: var(--s2);
+  overflow-wrap: anywhere;
+}
+
+.hero-feed .when {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+ * REPLAY — a thin transport, not a card
+ * ========================================================================= */
+
+/*
+ * Bounded, and centred in the room it actually has.
+ *
+ * It used to span the full width — 1302px of scrubber for a one-turn session.
+ * A transport is a control, not a rule across the page: it takes the width it
+ * needs and gives the rest back to the graph.
+ */
+.transport {
+  position: absolute;
+  left: calc(var(--rail-w) + var(--s7));
+  right: var(--s6);
+  bottom: var(--s6);
+  display: flex;
+  justify-content: center;
+  z-index: 5;
+}
+
+.transport > * {
+  width: 100%;
+  max-width: 34rem;
+}
+
+.has-contextual .transport {
+  right: calc(360px + var(--s6) * 2);
+}
+
+/*
+ * The replay control: neutral, because no accent is free to take.
+ *
+ * The approved mockup drew this as a solid coral disc. Coral is `--inferred`.
+ * Violet was tried next and is just as wrong: `docs/DESIGN-BLOOM.md` reserves
+ * `--focus` for "selection, focus, the mark", and a transport button is none
+ * of those. (The superseded Observatory document did license a violet-tinted
+ * primary control — but superseded is superseded, and widening a semantic
+ * contract after the fact to justify a decision is how colour systems rot.)
+ *
+ * So the control is a neutral surface, distinguished by shape and size rather
+ * than hue, and violet appears on it only where violet genuinely belongs: the
+ * focus ring, when you tab to it.
+ */
+.tl-play {
+  width: var(--h-tap);
+  height: var(--h-tap);
+  padding: 0;
+  flex: 0 0 auto;
+  border-radius: var(--r-full);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid var(--line-strong);
+}
+
+.tl-play:hover:not(:disabled) {
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.15);
+  border-color: var(--ink-4);
+}
+
+.tl-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.tl-scrub {
+  flex: 1 1 auto;
+  min-width: 3rem;
+  display: flex;
+}
+
+.tl-readout {
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  letter-spacing: 0.12em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tl-track {
+  display: flex;
+  justify-content: flex-start;
+  gap: 2px;
+  height: 3px;
+  margin: var(--s2) 0 6px;
+}
+
+.tl-stop {
+  flex: 1 1 0;
+  min-width: 2px;
+  max-width: 56px;
+  height: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r0);
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+}
+
+.tl-stop:hover {
+  background: var(--ink-4);
+}
+
+.tl-stop.on {
+  background: var(--focus-line);
+}
+
+.tl-stop.now {
+  background: var(--focus);
+}
+
+.transport .fine {
+  font-size: var(--t-micro);
+  color: var(--ink-4);
+  line-height: 1.45;
+}
+
+/* =========================================================================
+ * THE CONTEXTUAL SURFACE — overlaps the field, warm edge, asymmetric
+ * ========================================================================= */
+
+.contextual {
+  position: absolute;
+  right: var(--s6);
+  top: 108px;
+  bottom: var(--s6);
+  width: 360px;
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(170deg, rgba(23, 14, 43, 0.95), rgba(11, 7, 22, 0.97));
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--focus);
+  /* Asymmetric on purpose: the near-square edge is where it meets the field. */
+  border-radius: var(--r0) var(--r3) var(--r3) var(--r0);
+  box-shadow: var(--e2), inset 0 1px 0 var(--edge-light);
+  z-index: 6;
+}
+
+.contextual.is-inferred {
+  border-left-color: var(--inferred);
+}
+
+
+
+.ctx-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+  padding: var(--s4) var(--s3) var(--s3) var(--s5);
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+
+.ctx-title {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.ctx-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: var(--s5);
+}
+
+/* =========================================================================
+ * THE SESSION BROWSER — summoned, floats over the field
+ * ========================================================================= */
+
+.browser {
+  position: absolute;
+  left: calc(var(--rail-w) + var(--s3));
+  top: 86px;
+  width: 300px;
+  max-height: calc(100% - 160px);
+  display: flex;
+  flex-direction: column;
+  z-index: 7;
+  box-shadow: var(--e3), inset 0 1px 0 var(--edge-light);
+}
+
+.browser-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3) var(--s3) var(--s2) var(--s4);
+  flex: 0 0 auto;
+}
+
+.browser-title {
+  flex: 1 1 auto;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.browser-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 0 var(--s2) var(--s2);
+}
+
+.browser-body > input[type='search'] {
+  margin-bottom: var(--s2);
+}
+
+.day-label {
+  padding: var(--s3) var(--s2) var(--s1);
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.sessions {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+}
+
+.sessions button {
+  width: 100%;
+  /* A card is not a control: the base button height and centring must go. */
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 5px;
+  padding: var(--s2) 10px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--r2);
+  cursor: pointer;
+  transition: background var(--speed) ease-out, border-color var(--speed) ease-out;
+}
+
+.sessions button:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sessions button[aria-current='true'] {
+  background: var(--focus-wash);
+  border-color: var(--focus-line);
+}
+
+.s-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+
+.s-id {
+  font-family: var(--mono);
+  font-size: var(--t-sm);
+  color: var(--ink);
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.s-meta {
+  font-size: var(--t-micro);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+ * CONTROLS
+ * ========================================================================= */
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--h-md);
+  padding: 0 12px;
+  font: 500 var(--t-sm) / 1 var(--sans);
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  cursor: pointer;
+  transition: background var(--speed) ease-out, color var(--speed) ease-out,
+    border-color var(--speed) ease-out;
+}
+
+button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+}
+
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+button.primary {
+  color: var(--focus-soft);
+  background: var(--focus-wash);
+  border-color: var(--focus-line);
+}
+
+button.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-3);
+}
+
+button.quiet:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+
+button.icon {
+  width: var(--h-md);
+  padding: 0;
+}
+
+button.sm {
+  height: var(--h-sm);
+  padding: 0 var(--s2);
+  font-size: var(--t-xs);
+}
+
+button.icon.sm {
+  width: var(--h-sm);
+  padding: 0;
+}
+
+input,
+select {
+  width: 100%;
+  height: var(--h-md);
+  padding: 0 10px;
+  font: 400 var(--t-sm) / 1 var(--sans);
+  color: var(--ink);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  transition: border-color var(--speed) ease-out, background var(--speed) ease-out;
+}
+
+input:focus,
+select:focus {
+  border-color: var(--focus-line);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+input::placeholder {
+  color: var(--ink-4);
+}
+
+input[type='checkbox'] {
+  width: 13px;
+  height: 13px;
+  accent-color: var(--focus);
+}
+
+input[type='range'] {
+  height: var(--h-sm);
+  padding: 0;
+  background: transparent;
+  border: 0;
+  accent-color: var(--focus);
+  cursor: pointer;
+}
+
+label.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+label.toggle input {
+  width: 13px;
+  height: 13px;
+}
+
+/* =========================================================================
+ * BADGES, LABELS, PROSE
+ * ========================================================================= */
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 19px;
+  padding: 0 8px;
+  font-size: var(--t-micro);
+  font-weight: 500;
+  color: var(--ink-3);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: var(--r-full);
+  white-space: nowrap;
+}
+
+.badge .dot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--r-full);
+  background: currentColor;
+  flex: 0 0 auto;
+}
+
+.badge.ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 34%, transparent);
+}
+
+.badge.warn {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 34%, transparent);
+}
+
+.badge.bad {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 34%, transparent);
+}
+
+.source-chip {
+  cursor: help;
+}
+
+.label {
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+h3.label {
+  margin: var(--s5) 0 var(--s2);
+}
+
+h3.label:first-child {
+  margin-top: 0;
+}
+
+.fine {
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  color: var(--ink-4);
+}
+
+.mono {
+  font-family: var(--mono);
+}
+
+.muted {
+  color: var(--ink-4);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+kbd {
+  font-family: var(--mono);
+  font-size: 0.92em;
+  padding: 0 3px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r0);
+  color: var(--ink-3);
+}
+
+/* =========================================================================
+ * GRAPH CHROME
+ * ========================================================================= */
+
+.graph-tools {
+  position: absolute;
+  top: 78px;
+  right: var(--s6);
+  display: flex;
+  gap: var(--s1);
+  padding: var(--s1);
+  background: rgba(13, 8, 26, 0.74);
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  z-index: 3;
+}
+
+.has-contextual .graph-tools {
+  right: calc(360px + var(--s6) * 2);
+}
+
+.graph-status {
+  position: absolute;
+  left: calc(var(--rail-w) + var(--s7));
+  bottom: 96px;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  font-size: var(--t-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.graph-hint {
+  position: absolute;
+  left: calc(var(--rail-w) + var(--s7));
+  bottom: 116px;
+  font-size: var(--t-micro);
+  color: var(--ink-4);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.legend {
+  position: absolute;
+  right: var(--s6);
+  bottom: var(--s6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  font-size: var(--t-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  z-index: 3;
+}
+
+.has-contextual .legend {
+  right: calc(360px + var(--s6) * 2);
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  white-space: nowrap;
+}
+
+.legend-row svg {
+  flex: 0 0 auto;
+}
+
+.legend-row.bad {
+  color: var(--bad);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.legend-row.warn {
+  color: var(--warn);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.glyph {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: var(--r0);
+  border: 1px solid;
+  flex: 0 0 auto;
+}
+
+/* =========================================================================
+ * INSPECTOR CONTENT
+ * ========================================================================= */
+
+.node-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: var(--s3);
+  flex-wrap: wrap;
+}
+
+.node-label {
+  font-family: var(--mono);
+  font-size: var(--t-lg);
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  margin-bottom: var(--s2);
+}
+
+.note {
+  margin: var(--s3) 0;
+  padding: 10px var(--s3);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  color: var(--ink-2);
+  background: rgba(255, 180, 84, 0.08);
+  border: 1px solid color-mix(in srgb, var(--warn) 28%, transparent);
+  border-radius: var(--r2);
+}
+
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px var(--s3);
+  margin: var(--s4) 0;
+  font-size: var(--t-xs);
+}
+
+.kv dt {
+  font-size: 9px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  padding-top: 2px;
+}
+
+.kv dd {
+  color: var(--ink-2);
+  text-align: right;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.payload {
+  max-height: 180px;
+  overflow: auto;
+  padding: 10px;
+  font-family: var(--mono);
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  color: var(--ink-2);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.rels {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.rel {
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--observed);
+  border-radius: var(--r2);
+}
+
+.rel.inferred {
+  border-left-color: var(--inferred);
+}
+
+.rel-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  margin-bottom: 5px;
+}
+
+.prov {
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.prov.observed {
+  color: var(--observed);
+}
+
+.prov.inferred {
+  color: var(--inferred);
+}
+
+.rel-kind {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+}
+
+.rel-other {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.rel-other button {
+  height: auto;
+  padding: 2px 4px;
+  font-size: var(--t-xs);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+/* An inferred relationship is never shown without the basis it was drawn from. */
+.basis {
+  margin-top: 7px;
+  font-size: var(--t-xs);
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+
+.basis b {
+  font-weight: 600;
+  color: var(--inferred);
+  margin-right: 5px;
+}
+
+/* =========================================================================
+ * INTEGRITY, FILTERS, ANALYTICS — functional, not yet art-directed
+ * ========================================================================= */
+
+.integrity h3 {
+  font-size: var(--t-md);
+  font-weight: 600;
+  color: var(--ink);
+  margin-bottom: var(--s2);
+}
+
+.integrity ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  margin: var(--s3) 0;
+  font-size: var(--t-xs);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.integrity li {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--line-strong);
+}
+
+.integrity.warn h3 {
+  color: var(--warn);
+}
+
+.integrity.warn li {
+  border-left-color: var(--warn);
+}
+
+.integrity.bad h3 {
+  color: var(--bad);
+}
+
+.integrity.bad li {
+  border-left-color: var(--bad);
+}
+
+.field {
+  display: block;
+  margin-bottom: var(--s3);
+}
+
+.field > span {
+  display: block;
+  margin-bottom: 5px;
+  font-size: var(--t-micro);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.kinds {
+  border: 0;
+  margin-top: var(--s4);
+}
+
+.kinds legend {
+  margin-bottom: var(--s2);
+}
+
+.kind {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: 3px 0;
+  font-size: var(--t-xs);
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.kind.off {
+  color: var(--ink-4);
+}
+
+.kind-name {
+  flex: 1 1 auto;
+}
+
+.kind-count {
+  font-family: var(--mono);
+  font-size: var(--t-micro);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--t-xs);
+}
+
+th {
+  text-align: left;
+  padding: 0 var(--s2) 5px 0;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-4);
+  white-space: nowrap;
+}
+
+td {
+  padding: 4px var(--s2) 4px 0;
+  color: var(--ink-2);
+  border-top: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+td.num,
+th.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+tr.total td {
+  color: var(--ink);
+  border-top: 1px solid var(--line-strong);
+}
+
+.routes {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.route {
+  padding: var(--s2) 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+}
+
+.route-turn {
+  margin: 2px 0 var(--s2);
+  font-size: var(--t-micro);
+  color: var(--ink-4);
+}
+
+.route-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s2);
+  font-size: var(--t-sm);
+  color: var(--ink);
+}
+
+.route-step {
+  font-size: var(--t-xs);
+  color: var(--ink-3);
+  flex: 0 0 auto;
+}
+
+.route-head .mono {
+  font-size: var(--t-xs);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.route-kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px var(--s2);
+  margin-top: 6px;
+  font-size: var(--t-xs);
+}
+
+.route-kv dt {
+  color: var(--ink-4);
+  white-space: nowrap;
+}
+
+.route-kv dd {
+  color: var(--ink-2);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.route-kv dd.muted {
+  color: var(--ink-4);
+}
+
+.bars {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: 1fr 72px auto;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--t-xs);
+}
+
+.bar-label {
+  font-family: var(--mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-2);
+}
+
+.bar {
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: var(--r0);
+  overflow: hidden;
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--focus);
+  border-radius: var(--r0);
+}
+
+.bars .num {
+  font-family: var(--mono);
+  color: var(--ink-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =========================================================================
+ * EMPTY STATES, ERRORS, GATE
+ * ========================================================================= */
+
+.empty-sky {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: var(--s3);
+  max-width: 34rem;
+  padding: var(--s5) var(--s5) var(--s5) calc(var(--rail-w) + var(--s7));
+  color: var(--ink-3);
+}
+
+.empty-sky h2 {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.empty-sky p {
+  font-size: var(--t-sm);
+  line-height: 1.6;
+}
+
+/* With no graph, the header is not the story: the explanation is. */
+.is-empty .hero .display {
+  font-size: var(--t-md);
+}
+
+.is-empty .hero .figures,
+.is-empty .hero .hero-feed {
+  display: none;
+}
+
+.error-toast {
+  position: absolute;
+  left: 50%;
+  top: 86px;
+  transform: translateX(-50%);
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  max-width: min(560px, calc(100% - var(--s6) * 2));
+  padding: 10px var(--s3);
+  font-size: var(--t-xs);
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 34%, transparent);
+}
+
+.gate {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--s5);
+  text-align: center;
+  background:
+    radial-gradient(60% 50% at 30% 30%, rgba(168, 92, 255, 0.18), transparent 70%),
+    radial-gradient(50% 45% at 72% 72%, rgba(255, 122, 92, 0.12), transparent 70%),
+    var(--void);
+}
+
+.gate-card {
+  max-width: 420px;
+  padding: var(--s6);
+}
+
+.gate h1 {
+  font-size: var(--t-lg);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  margin: var(--s4) 0 var(--s2);
+}
+
+.gate p {
+  font-size: var(--t-sm);
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+/* =========================================================================
+ * SCROLLBARS
+ * ========================================================================= */
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: var(--r-full);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* =========================================================================
+ * NARROW — a real layout, not a collapse
+ *
+ * The hero stays, at a smaller display size. The rail becomes a horizontal
+ * strip, and every floating surface stacks in reading order.
+ * ========================================================================= */
+
+@media (max-width: 68rem) {
+  body {
+    overflow: auto;
+  }
+
+  .workspace {
+    height: auto;
+    min-height: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: var(--s2);
+    padding: var(--s3) var(--s3) var(--s2);
+  }
+
+  .rail {
+    position: relative;
+    order: 1;
+    width: 100%;
+    flex-direction: row;
+    height: auto;
+    padding: var(--s2) var(--s3);
+    gap: var(--s3);
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .rail-open {
+    writing-mode: horizontal-tb;
+    padding: var(--s1) var(--s2);
+  }
+
+  .rail-chips {
+    margin-top: 0;
+    margin-left: auto;
+    flex-direction: row;
+  }
+
+  .hud {
+    position: relative;
+    order: 2;
+    left: auto;
+    right: auto;
+    height: auto;
+    flex-wrap: wrap;
+    padding: 0 var(--s1);
+    gap: var(--s3);
+  }
+
+  .hero {
+    position: relative;
+    order: 3;
+    left: auto;
+    top: auto;
+    max-width: none;
+    padding: 0 var(--s1);
+  }
+
+  .display {
+    font-size: 40px;
+  }
+
+  .figures {
+    gap: var(--s5);
+    margin-top: var(--s4);
+  }
+
+  /* Still the loudest thing in the identity block, still tabular, still
+   * comfortably above body size — just not a desktop hero. */
+  .fig .n {
+    font-size: 26px;
+  }
+
+  .fig .k {
+    margin-top: 3px;
+  }
+
+  /*
+   * Responsive reductions, so the transport and its note stay on screen.
+   *
+   * At 1014x768 the column summed past the viewport and the replay note sat
+   * below the fold. The identity block gives the space back: the live feed is
+   * ambient and belongs to the wide layout, and the figures step down a size.
+   * "More prominent" was a decision about the desktop hero, not a fixed 44px
+   * everywhere.
+   */
+  .hero-feed {
+    display: none;
+  }
+
+  .hero .eyebrow {
+    margin-bottom: var(--s2);
+  }
+
+  .session-id {
+    margin-top: 3px;
+  }
+
+  .subline {
+    margin-top: var(--s2);
+  }
+
+  .stage {
+    position: relative;
+    inset: auto;
+    order: 4;
+    /*
+     * 58vh left the replay transport below the fold on a 768px-tall window:
+     * header + identity + graph + transport summed past the viewport, so the
+     * primary control for the primary view needed a scroll to reach. 52vh
+     * brings it back above the fold without taking the graph below the
+     * 320px floor.
+     */
+    height: 52vh;
+    min-height: 320px;
+    border: 1px solid var(--line);
+    border-radius: var(--r3);
+    overflow: hidden;
+  }
+
+  .transport {
+    position: relative;
+    order: 5;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    padding: 0 var(--s1);
+  }
+
+  .has-contextual .transport {
+    right: auto;
+  }
+
+  .browser {
+    position: relative;
+    order: 6;
+    left: auto;
+    top: auto;
+    width: 100%;
+    max-height: 300px;
+  }
+
+  .contextual {
+    position: relative;
+    order: 7;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    width: 100%;
+  }
+
+  .ctx-body {
+    overflow: visible;
+  }
+
+  .graph-tools {
+    top: var(--s3);
+    right: var(--s3);
+  }
+
+  .has-contextual .graph-tools,
+  .has-contextual .legend {
+    right: var(--s3);
+  }
+
+  .graph-status {
+    left: var(--s3);
+    bottom: var(--s3);
+  }
+
+  .graph-hint {
+    left: var(--s3);
+    bottom: calc(var(--s3) + 18px);
+  }
+
+  .legend {
+    right: var(--s3);
+    bottom: var(--s3);
+  }
+
+  .error-toast {
+    position: relative;
+    left: auto;
+    top: auto;
+    transform: none;
+    order: 0;
+    max-width: none;
+  }
+}
+
+/* =========================================================================
+ * MOTION
+ * ========================================================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+.calm *,
+.calm *::before,
+.calm *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
+/* =======================================================================
+   Activity — the session in recording order.
+
+   The visual job here is to keep four different absences visually distinct:
+   withheld content, a missing (unreadable) segment, an empty record, and
+   something merely set back by a filter or a replay stop. Each gets its own
+   treatment, and none of them is allowed to look like plain emptiness.
+   ======================================================================= */
+
+.act-summary {
+  margin: 0 0 var(--s4);
+  padding-bottom: var(--s3);
+  border-bottom: 1px solid var(--line);
+}
+.act-filtered-note { color: var(--ink-3); }
+.act-window-note { color: var(--focus-soft); }
+
+.activity { display: flex; flex-direction: column; gap: var(--s5); }
+
+/* --- a turn ----------------------------------------------------------- */
+.act-turn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  /*
+   * No `content-visibility: auto` here, deliberately.
+   *
+   * It looked like free virtualisation — every row stays in the DOM, so
+   * keyboard traversal and scrollIntoView keep working — but measured at
+   * 5,000 events it made fast scrolling worse, 44fps to 16fps, because each
+   * newly revealed turn has to be laid out mid-scroll. Worse, the estimated
+   * `contain-intrinsic-size` is corrected as real heights are measured, so
+   * `scrollHeight` drifted 6,784px across seven values while scrolling: the
+   * scrollbar lied and the content moved under the pointer.
+   *
+   * The win came from memoising the turn groups instead, which costs nothing
+   * in behaviour. If the row ceiling ever rises far above 5,000, real
+   * windowing with measured offsets is the next step, not this.
+   */
+}
+
+.act-turn-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s2);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: var(--s1) 0;
+  background: linear-gradient(var(--surface) 72%, transparent);
+}
+.act-turn-name {
+  font-size: var(--t-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.act-turn-at { color: var(--ink-4); }
+.act-seek { margin-left: auto; }
+.act-seek[aria-pressed='true'] { color: var(--focus); }
+
+/* A turn later than the replay stop is set back, never hidden: the record
+   keeps its shape while you replay part of it. */
+.act-turn.is-ahead .act-turn-name,
+.act-turn.is-ahead .act-rows { opacity: 0.45; }
+.act-turn.is-past .act-turn-name { color: var(--ink); }
+
+/* --- rows ------------------------------------------------------------- */
+.act-rows { list-style: none; margin: 0; padding: 0; display: flex;
+  flex-direction: column; gap: 2px; }
+
+.act-row {
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--r0) var(--r0) 0;
+}
+.act-row.is-selected {
+  border-left-color: var(--focus);
+  background: var(--focus-wash);
+}
+.act-row.is-outside { opacity: 0.5; }
+
+.act-hit {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  padding: var(--s2) var(--s2);
+  background: none;
+  border: 0;
+  border-radius: var(--r0);
+  text-align: left;
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.act-hit:hover { background: rgba(255, 255, 255, 0.04); color: var(--ink); }
+.act-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.act-row.is-selected .act-hit { color: var(--ink); }
+
+.act-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--t-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  border: 1px solid currentColor;
+  border-radius: var(--r-full);
+  padding: 1px 7px 1px 5px;
+  white-space: nowrap;
+}
+.act-badge .dot { width: 6px; height: 6px; border-radius: var(--r-full); }
+
+.act-label {
+  font-size: var(--t-sm);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.act-at { color: var(--ink-4); white-space: nowrap; }
+
+/* Withheld is a deliberate choice the session made, so it is labelled as a
+   fact about the record rather than greyed out like an error. */
+.act-withheld {
+  font-size: var(--t-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--warn);
+  border: 1px dashed var(--warn);
+  border-radius: var(--r0);
+  padding: 0 5px;
+  white-space: nowrap;
+}
+
+.act-missing-turn {
+  margin: 0 0 var(--s2);
+  padding: var(--s2) var(--s3);
+  border: 1px dashed var(--bad);
+  border-left-width: 2px;
+  border-radius: var(--r0);
+  color: var(--ink-2);
+  font-size: var(--t-xs);
+}
+
+.act-outside-note,
+.act-setback {
+  margin: 0 0 0 var(--s3);
+  padding: var(--s1) 0;
+  color: var(--ink-4);
+  font-style: italic;
+}
+
+/* --- the expanded detail --------------------------------------------- */
+.act-detail {
+  padding: var(--s2) var(--s3) var(--s3) var(--s3);
+  border-top: 1px solid var(--line);
+}
+.act-rels { list-style: none; margin: 0 0 var(--s3); padding: 0;
+  display: flex; flex-direction: column; gap: var(--s2); }
+.act-rel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  padding-left: var(--s2);
+  border-left: 2px solid var(--observed);
+}
+.act-rel.inferred { border-left-style: dashed; border-left-color: var(--inferred); }
+.act-rel-kind { font-size: var(--t-xs); color: var(--ink-3); }
+.act-rel-to { max-width: 100%; overflow-wrap: anywhere; text-align: left; }
+.act-rel .basis { flex-basis: 100%; margin: 0; }
+
+.act-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+/* --- a hole in the record -------------------------------------------- */
+.act-gap {
+  margin-top: var(--s5);
+  padding: var(--s3);
+  border: 1px dashed var(--bad);
+  border-radius: var(--r1);
+}
+.act-gap .label { color: var(--bad); margin-top: 0; }
+.act-gap-list { list-style: none; margin: var(--s2) 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: var(--s1); }
+
+.note.bad { border-color: var(--bad); }
+
+/* --- loading ---------------------------------------------------------- */
+.act-skeleton { display: flex; flex-direction: column; gap: var(--s2); }
+.act-ghost {
+  height: var(--h-tap);
+  border-radius: var(--r0);
+  background: linear-gradient(90deg, var(--surface-2), var(--surface-3), var(--surface-2));
+  background-size: 200% 100%;
+  animation: act-shimmer 1.4s linear infinite;
+}
+@keyframes act-shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+/* --- narrow ----------------------------------------------------------- */
+@media (max-width: 68rem) {
+  /*
+   * Implicit placement dropped the time into whichever cell was free, which
+   * put it beside the next row's badge. Named areas pin it to its own line
+   * under the label it belongs to.
+   */
+  .act-hit {
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'badge label'
+      'time  time';
+    row-gap: var(--s1);
+    padding: var(--s2) var(--s2) var(--s3);
+  }
+  .act-badge { grid-area: badge; align-self: start; }
+  .act-label { grid-area: label; }
+  .act-at { grid-area: time; justify-self: start; }
+
+  .act-rows { gap: var(--s2); }
+  .act-row { border-bottom: 1px solid var(--line); }
+  .act-row:last-child { border-bottom: 0; }
+
+  .act-turn-head { flex-wrap: wrap; }
+  .act-seek { margin-left: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .act-ghost { animation: none; }
+}
+
+/* =======================================================================
+   Activity as a full-width view.
+
+   It lies over the stage instead of replacing it. The canvas underneath
+   keeps its layout and viewport, so Graph -> Activity -> Graph returns to
+   the same picture rather than re-simulating it.
+   ======================================================================= */
+
+.views {
+  display: flex;
+  gap: var(--s1);
+  margin-left: var(--s5);
+}
+.view-tab {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--r-full);
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--t-xs);
+  padding: var(--s1) var(--s3);
+  cursor: pointer;
+}
+.view-tab:hover { color: var(--ink); }
+.view-tab[aria-pressed='true'] {
+  color: var(--ink);
+  border-color: var(--line-strong);
+  background: var(--surface-2);
+}
+.view-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.activity-view {
+  position: absolute;
+  left: calc(var(--rail-w) + var(--s5));
+  right: var(--s5);
+  top: 104px;
+  bottom: calc(var(--s6) + 76px);
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--s3) var(--s4);
+}
+
+/*
+ * The graph's own chrome has nothing to say while the graph is covered, and
+ * `.hero` shares this stacking level, so it printed straight through the
+ * rows. Suppressed together; the identity it carried is restated in `.av-head`.
+ */
+.workspace.view-activity .hero,
+.workspace.view-activity .graph-tools,
+.workspace.view-activity .graph-status,
+.workspace.view-activity .legend,
+.workspace.view-activity .graph-hint,
+.workspace.view-activity .empty-sky {
+  display: none;
+}
+
+.av-head {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--s3);
+}
+.av-session {
+  font-size: var(--t-lg);
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.av-id { color: var(--ink-4); }
+.av-counts { color: var(--ink-3); margin-left: auto; }
+
+.av-list,
+.av-detail {
+  min-height: 0;
+  overflow: auto;
+  background: linear-gradient(170deg, rgba(23, 14, 43, 0.95), rgba(11, 7, 22, 0.97));
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+}
+.av-detail { display: flex; flex-direction: column; }
+.av-detail .ctx-body { overflow: auto; }
+
+/* With real width the rows can breathe: the label gets the room, and the
+   expanded detail no longer wraps every relationship onto three lines. */
+.av-list .act-label { font-size: var(--t-base); }
+.av-list .act-hit { padding: var(--s2) var(--s4); }
+.av-list .act-turn-head { padding: var(--s2) var(--s4); }
+.av-list .act-rows { padding: 0 var(--s2); }
+.av-list .act-summary,
+.av-list .note,
+.av-list .act-missing-turn,
+.av-list .act-gap { margin-left: var(--s4); margin-right: var(--s4); }
+.av-list .act-rel { align-items: baseline; }
+
+.dropped-filter {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 104px;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s2) var(--s3);
+  background: var(--surface-2);
+  border: 1px solid var(--warn);
+  border-radius: var(--r1);
+  max-width: min(640px, 80vw);
+}
+
+@media (max-width: 68rem) {
+  .activity-view {
+    position: relative;
+    left: auto;
+    right: auto;
+    top: auto;
+    bottom: auto;
+    order: 4;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    gap: var(--s3);
+  }
+  .av-counts { margin-left: 0; }
+  .av-list, .av-detail { overflow: visible; }
+  .views { margin-left: 0; }
+}
+
+/* =======================================================================
+   Structure — the derived, turn-grouped overview.
+
+   Deliberately typographic rather than drawn: the finding that motivated it
+   is that a crowded canvas cannot name its parts, so a view whose job is to
+   name them is not drawn on a canvas.
+   ======================================================================= */
+
+.st-derived { border-left: 2px solid var(--focus); }
+
+.st-list { list-style: none; margin: 0; padding: 0; }
+.st-list > li { display: flex; flex-direction: column; }
+
+.st-group {
+  border: 1px solid var(--line);
+  border-radius: var(--r1);
+  padding: var(--s3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+.st-group.is-focused {
+  border-color: var(--focus-line);
+  background: var(--focus-wash);
+}
+
+.st-head { display: flex; align-items: baseline; gap: var(--s3); }
+.st-name {
+  font-size: var(--t-md);
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.st-count { color: var(--ink-3); font-size: var(--t-xs); }
+.st-drill { margin-left: auto; }
+.st-drill[aria-pressed='true'] { color: var(--focus); }
+
+/* A count, drawn. Not a chart: one bar, one meaning, labelled beside it. */
+.st-bar {
+  height: var(--s2);
+  background: var(--surface-2);
+  border-radius: var(--r-full);
+  overflow: hidden;
+}
+.st-bar span { display: block; height: 100%; background: var(--ink-4); }
+
+.st-kinds { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); }
+.st-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  font-size: var(--t-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.st-kind .dot { width: 7px; height: 7px; border-radius: var(--r-full); }
+.st-internal { margin: 0; }
+
+/* the link between two turns: a tally, never a relationship of its own */
+.st-link { padding: var(--s1) 0 var(--s1) var(--s5); }
+.st-link-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  width: 100%;
+  background: none;
+  border: 0;
+  padding: var(--s1) 0;
+  text-align: left;
+  color: var(--ink-3);
+  font: inherit;
+  cursor: pointer;
+}
+.st-link-head:hover { color: var(--ink-2); }
+.st-link-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.st-link-rule {
+  flex: none;
+  width: 1px;
+  /* a spacing token, not a control height: this is a connector, not a button */
+  height: var(--s5);
+  background: var(--line-strong);
+}
+.st-skip { color: var(--warn); }
+
+.st-link-detail {
+  list-style: none;
+  margin: var(--s2) 0 var(--s2) var(--s4);
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+@media (max-width: 68rem) {
+  .st-drill { margin-left: 0; }
+  .st-head { flex-wrap: wrap; }
+}
