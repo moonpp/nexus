@@ -2,6 +2,12 @@
 
 NEXUS is an independent Claude Code mod and local dashboard. It shows how a session runs: tool activity, relationships between events, and which model answered. It is not an Anthropic product.
 
+## 20-second demo
+
+![NEXUS browser dashboard demo: a synthetic prompt, the session graph, and the model that answered.](docs/nexus-demo.gif)
+
+The dashboard is real; the session data are synthetic. [Try it locally](#try-it-locally).
+
 ## Try it locally
 
 **Requirements:** Node.js 22 or newer and a Claude Code build with mod support. NEXUS v0.1.0 was smoke-tested on Windows with Claude Code 2.1.311.
