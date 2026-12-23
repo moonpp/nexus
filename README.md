@@ -4,15 +4,38 @@ NEXUS is an independent Claude Code mod and local dashboard. It shows how a sess
 
 ## Try it locally
 
-Use a Claude Code build with mod support and Node.js 22 or newer. From the project root:
+**Requirements:** Node.js 22 or newer and a Claude Code build with mod support. NEXUS v0.1.0 was smoke-tested on Windows with Claude Code 2.1.311.
+
+### 1. Open the terminal dashboard
+
+From the NEXUS checkout, install the dependencies and build the browser dashboard:
 
 ```sh
 npm ci
 npm run cockpit:build
-claude --plugin-dir ./plugins/nexus
 ```
 
-Run `/nexus status` in Claude Code to confirm it loaded. Run `/nexus dashboard` to open the terminal pane. For the browser dashboard, enable `/nexus journal on` and restart Claude Code from the same scratch directory: journaling begins with the next session. Finish one test turn, then run `/nexus journal where` to find the journal directory. From the NEXUS checkout, run `npm run cockpit -- "<journal-directory>"` and enter the printed token on the local page. Use a scratch project first. Treat the dashboard token like a password.
+Open a separate scratch project and load NEXUS from your checkout. Replace the example path with the actual absolute path to `plugins/nexus`:
+
+```sh
+claude --plugin-dir "/path/to/nexus/plugins/nexus"
+```
+
+In Claude Code, run `/nexus status` to confirm NEXUS loaded, then `/nexus dashboard` to open the terminal pane. You do not need to enable journaling for this step.
+
+### 2. Open the browser dashboard
+
+1. In that scratch session, run `/nexus journal on`. Exit and start a **new** Claude Code session in the **same scratch directory** with NEXUS loaded. Journaling begins in the new session, not the current one.
+2. Complete a test turn using a synthetic prompt, such as `Reply with the word ready.` Run `/nexus journal where` and copy the full directory it prints.
+3. In a second terminal, return to the NEXUS checkout and run the command below. Replace the entire example path with the path printed in step 2. Use `npm.cmd` instead of `npm` in Windows PowerShell if it blocks `npm.ps1`.
+
+   ```sh
+   npm run cockpit -- "/actual/path/to/.nexus/journal"
+   ```
+
+4. Open the local URL printed by the command and enter the token printed beside it. Look for the completed test turn. Treat the token like a password.
+
+**`cockpit: no journal directory`?** Make sure you used the path printed by `/nexus journal where`, not the example path. Confirm you restarted in the same scratch directory and finished at least one turn after restarting.
 
 ## Privacy
 
